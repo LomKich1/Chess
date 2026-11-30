@@ -63,6 +63,6 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
     implementation("com.google.android.material:material:1.13.0")
     implementation("io.github.cvb941:kchesslib:1.0.5")
-    implementation("fr.axl-lvy:stockfish-multiplatform:0.1.1")
+    implementation("fr.axl-lvy:stockfish-multiplatform:0.1.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
