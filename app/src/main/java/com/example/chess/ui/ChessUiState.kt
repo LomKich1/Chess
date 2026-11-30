@@ -18,5 +18,9 @@ data class ChessUiState(
     val blackSeconds: Long = 600,
     val promotionPending: Boolean = false,
     val promotionFrom: String? = null,
-    val promotionTo: String? = null
+    val promotionTo: String? = null,
+    val lastMove: LastMove? = null
 )
+
+/** Last move played on the board; [id] is unique per move and drives the piece animation. */
+data class LastMove(val from: String, val to: String, val id: Int)

@@ -1,78 +1,79 @@
 package com.example.chess
 
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.SportsEsports
+import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.SportsEsports
+import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
-import androidx.navigation.NavController
-import androidx.navigation.NavOptions
-import androidx.navigation.compose.NavHost
-import androidx.navigation.compose.composable
-import androidx.navigation.compose.currentBackStackEntryAsState
-import androidx.navigation.compose.rememberNavController
+import androidx.compose.ui.graphics.vector.ImageVector
 import com.example.chess.ui.ChessViewModel
 import com.example.chess.ui.screens.GameScreen
 import com.example.chess.ui.screens.LevelsScreen
 import com.example.chess.ui.screens.SettingsScreen
+import kotlinx.coroutines.launch
 
-private object Routes {
-    const val GAME = "game"
-    const val LEVELS = "levels"
-    const val SETTINGS = "settings"
-}
-
-private class Tab(val route: String, val icon: String, val label: String)
+private class Tab(val label: String, val selectedIcon: ImageVector, val icon: ImageVector)
 
 private val Tabs = listOf(
-    Tab(Routes.GAME, "♟\uFE0E", "Игра"),
-    Tab(Routes.LEVELS, "♜\uFE0E", "Позиции"),
-    Tab(Routes.SETTINGS, "⚙", "Настройки"),
+    Tab("Игра", Icons.Filled.SportsEsports, Icons.Outlined.SportsEsports),
+    Tab("Позиции", Icons.Filled.GridView, Icons.Outlined.GridView),
+    Tab("Настройки", Icons.Filled.Settings, Icons.Outlined.Settings),
 )
 
-/** Switches tabs without growing the back stack: the stack is always [game] or [game, tab]. */
-private fun NavController.switchTo(route: String) {
-    val options = NavOptions.Builder()
-        .setLaunchSingleTop(true)
-        .setPopUpTo(Routes.GAME, false)
-        .build()
-    navigate(route, options)
-}
+private const val PAGE_GAME = 0
+private const val PAGE_LEVELS = 1
+private const val PAGE_SETTINGS = 2
 
 @Composable
 fun ChessApp(viewModel: ChessViewModel) {
-    val nav = rememberNavController()
-    val entry by nav.currentBackStackEntryAsState()
-    val currentRoute = entry?.destination?.route ?: Routes.GAME
+    val pagerState = rememberPagerState { Tabs.size }
+    val scope = rememberCoroutineScope()
+    fun goTo(page: Int) {
+        scope.launch { pagerState.animateScrollToPage(page) }
+    }
 
     Scaffold(
         bottomBar = {
             NavigationBar {
-                Tabs.forEach { tab ->
+                Tabs.forEachIndexed { index, tab ->
+                    val selected = pagerState.currentPage == index
                     NavigationBarItem(
-                        selected = currentRoute == tab.route,
-                        onClick = { nav.switchTo(tab.route) },
-                        icon = { Text(tab.icon) },
+                        selected = selected,
+                        onClick = { goTo(index) },
+                        icon = { Icon(if (selected) tab.selectedIcon else tab.icon, contentDescription = null) },
                         label = { Text(tab.label) },
                     )
                 }
             }
         },
     ) { padding ->
-        NavHost(nav, Routes.GAME, Modifier.padding(padding)) {
-            composable(Routes.GAME) {
-                GameScreen(viewModel = viewModel, onOpenLevels = { nav.switchTo(Routes.LEVELS) })
-            }
-            composable(Routes.LEVELS) {
-                LevelsScreen { fen ->
+        HorizontalPager(
+            state = pagerState,
+            modifier = Modifier.padding(padding).fillMaxSize(),
+        ) { page ->
+            when (page) {
+                PAGE_GAME -> GameScreen(viewModel = viewModel, onOpenLevels = { goTo(PAGE_LEVELS) })
+                PAGE_LEVELS -> LevelsScreen { fen ->
                     viewModel.newGame(fen)
-                    nav.popBackStack(Routes.GAME, false)
+                    goTo(PAGE_GAME)
                 }
+                PAGE_SETTINGS -> SettingsScreen(viewModel)
+                else -> Unit
             }
-            composable(Routes.SETTINGS) { SettingsScreen(viewModel) }
         }
     }
 }

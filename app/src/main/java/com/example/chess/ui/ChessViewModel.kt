@@ -27,6 +27,7 @@ class ChessViewModel(app: Application) : AndroidViewModel(app) {
     private var blackMs = 600_000L
     private var lastTick = SystemClock.elapsedRealtime()
     private var started = false
+    private var moveCounter = 0
 
     init { initialize() }
     fun initialize() {
@@ -69,7 +70,12 @@ class ChessViewModel(app: Application) : AndroidViewModel(app) {
         m?.let{playHuman(it.uci)}
     }
     fun dismissPromotion() { _state.value=_state.value.copy(promotionPending=false,promotionFrom=null,promotionTo=null) }
-    private fun playHuman(uci:String) { if(repo.makeMove(uci)) refresh() }
+    private fun applyMove(uci:String):Boolean {
+        if(!repo.makeMove(uci)) return false
+        _state.value=_state.value.copy(lastMove=LastMove(uci.substring(0,2),uci.substring(2,4),++moveCounter))
+        return true
+    }
+    private fun playHuman(uci:String) { if(applyMove(uci)) refresh() }
     private fun scheduleBot() {
         if(botJob?.isActive==true || repo.isWhiteToMove || repo.result()!=GameResult.PLAYING) return
         val id=gameId; val fen=repo.fen; val legal=repo.legalMoves().map{it.uci}
@@ -78,15 +84,15 @@ class ChessViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val move=withContext(Dispatchers.IO){ engine.bestMove(fen,legal,_state.value.difficulty) }
                 if(id!=gameId) return@launch
-                (move?.takeIf{it in legal} ?: legal.randomOrNull())?.let{repo.makeMove(it)}
+                (move?.takeIf{it in legal} ?: legal.randomOrNull())?.let{applyMove(it)}
                 refresh()
             } catch(t:CancellationException){ throw t }
-            catch(t:Throwable){ Log.e("ChessViewModel","Bot failed",t); runCatching{engine.close()}; engine=FallbackBotEngine(); _state.value=_state.value.copy(engineName=engine.displayName); legal.randomOrNull()?.let{repo.makeMove(it)}; refresh() }
+            catch(t:Throwable){ Log.e("ChessViewModel","Bot failed",t); runCatching{engine.close()}; engine=FallbackBotEngine(); _state.value=_state.value.copy(engineName=engine.displayName); legal.randomOrNull()?.let{applyMove(it)}; refresh() }
             finally { _state.value=_state.value.copy(isThinking=false) }
         }
     }
-    fun undo() { viewModelScope.launch { gameId++; val job=botJob; botJob=null; launch(Dispatchers.IO){runCatching{engine.stop()}}; job?.cancelAndJoin(); repo.undoMoves(if(repo.isWhiteToMove) 2 else 1); refresh(); startClock() } }
-    fun newGame(fen:String?=null) { viewModelScope.launch { gameId++; val job=botJob; botJob=null; launch(Dispatchers.IO){runCatching{engine.stop()}}; job?.cancelAndJoin(); if(runCatching{repo.reset(fen)}.isFailure) repo.reset(); whiteMs=600_000; blackMs=600_000; lastTick=SystemClock.elapsedRealtime(); _state.value=_state.value.copy(whiteSeconds=600,blackSeconds=600,isThinking=false); refresh(); startClock() } }
+    fun undo() { viewModelScope.launch { gameId++; val job=botJob; botJob=null; launch(Dispatchers.IO){runCatching{engine.stop()}}; job?.cancelAndJoin(); repo.undoMoves(if(repo.isWhiteToMove) 2 else 1); _state.value=_state.value.copy(lastMove=null); refresh(); startClock() } }
+    fun newGame(fen:String?=null) { viewModelScope.launch { gameId++; val job=botJob; botJob=null; launch(Dispatchers.IO){runCatching{engine.stop()}}; job?.cancelAndJoin(); if(runCatching{repo.reset(fen)}.isFailure) repo.reset(); whiteMs=600_000; blackMs=600_000; lastTick=SystemClock.elapsedRealtime(); _state.value=_state.value.copy(whiteSeconds=600,blackSeconds=600,isThinking=false,lastMove=null); refresh(); startClock() } }
     fun setFlipped(v:Boolean){settings.flipped=v;_state.value=_state.value.copy(flipped=v)}
     fun setDifficulty(v:BotDifficulty){settings.difficulty=v;_state.value=_state.value.copy(difficulty=v)}
     private fun startClock(){ if(clockJob?.isActive==true)return; lastTick=SystemClock.elapsedRealtime(); clockJob=viewModelScope.launch { while(isActive){delay(200);val now=SystemClock.elapsedRealtime();val elapsed=(now-lastTick).coerceAtLeast(0);lastTick=now;if(_state.value.gameResult!=GameResult.PLAYING)continue;if(repo.isWhiteToMove)whiteMs=(whiteMs-elapsed).coerceAtLeast(0) else blackMs=(blackMs-elapsed).coerceAtLeast(0);if(whiteMs==0L||blackMs==0L){gameId++;botJob?.cancel();_state.value=_state.value.copy(gameResult=if(whiteMs==0L)GameResult.BLACK_WINS else GameResult.WHITE_WINS,statusText="Время вышло");stopClock()};_state.value=_state.value.copy(whiteSeconds=whiteMs/1000,blackSeconds=blackMs/1000)} } }
