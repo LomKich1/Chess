@@ -17,7 +17,7 @@ import kotlinx.coroutines.flow.StateFlow
 class ChessViewModel(app: Application) : AndroidViewModel(app) {
     private val settings = SettingsRepository(app)
     private var repo = ChessRepository()
-    private var engine: StockfishEngine = FallbackBotEngine()
+    private var engine: BotEngine = FallbackBotEngine()
     private val _state = MutableStateFlow(ChessUiState(flipped=settings.flipped, difficulty=settings.difficulty))
     val state: StateFlow<ChessUiState> = _state
     private var botJob: Job? = null
@@ -38,7 +38,7 @@ class ChessViewModel(app: Application) : AndroidViewModel(app) {
             refresh(); startClock()
         }
     }
-    private fun snapshot() = buildMap { for (r in 1..8) for (f in 'a'..'h') { val s="$f$r"; val p=repo.pieceAt(s); if (p!="NONE") put(s,p) } }
+    private fun snapshot(): Map<String,String> = buildMap { for (r in 1..8) for (f in 'a'..'h') { val s="$f$r"; val p=repo.pieceAt(s); if (p!="NONE") put(s,p) } }
     fun refresh() {
         val result=repo.result()
         _state.value=_state.value.copy(fen=repo.fen, board=snapshot(), selectedSquare=null, legalTargets=emptySet(), gameResult=result,
@@ -81,12 +81,12 @@ class ChessViewModel(app: Application) : AndroidViewModel(app) {
                 (move?.takeIf{it in legal} ?: legal.randomOrNull())?.let{repo.makeMove(it)}
                 refresh()
             } catch(t:CancellationException){ throw t }
-            catch(t:Throwable){ Log.e("ChessViewModel","Bot failed",t); engine=FallbackBotEngine(); _state.value=_state.value.copy(engineName=engine.displayName); legal.randomOrNull()?.let{repo.makeMove(it)}; refresh() }
+            catch(t:Throwable){ Log.e("ChessViewModel","Bot failed",t); runCatching{engine.close()}; engine=FallbackBotEngine(); _state.value=_state.value.copy(engineName=engine.displayName); legal.randomOrNull()?.let{repo.makeMove(it)}; refresh() }
             finally { _state.value=_state.value.copy(isThinking=false) }
         }
     }
     fun undo() { viewModelScope.launch { gameId++; val job=botJob; botJob=null; launch(Dispatchers.IO){runCatching{engine.stop()}}; job?.cancelAndJoin(); repo.undoMoves(if(repo.isWhiteToMove) 2 else 1); refresh(); startClock() } }
-    fun newGame(fen:String?=null) { viewModelScope.launch { gameId++; val job=botJob; botJob=null; launch(Dispatchers.IO){runCatching{engine.stop()}}; job?.cancelAndJoin(); repo.reset(fen); whiteMs=600_000; blackMs=600_000; lastTick=SystemClock.elapsedRealtime(); _state.value=_state.value.copy(whiteSeconds=600,blackSeconds=600,isThinking=false); refresh(); startClock() } }
+    fun newGame(fen:String?=null) { viewModelScope.launch { gameId++; val job=botJob; botJob=null; launch(Dispatchers.IO){runCatching{engine.stop()}}; job?.cancelAndJoin(); if(runCatching{repo.reset(fen)}.isFailure) repo.reset(); whiteMs=600_000; blackMs=600_000; lastTick=SystemClock.elapsedRealtime(); _state.value=_state.value.copy(whiteSeconds=600,blackSeconds=600,isThinking=false); refresh(); startClock() } }
     fun setFlipped(v:Boolean){settings.flipped=v;_state.value=_state.value.copy(flipped=v)}
     fun setDifficulty(v:BotDifficulty){settings.difficulty=v;_state.value=_state.value.copy(difficulty=v)}
     private fun startClock(){ if(clockJob?.isActive==true)return; lastTick=SystemClock.elapsedRealtime(); clockJob=viewModelScope.launch { while(isActive){delay(200);val now=SystemClock.elapsedRealtime();val elapsed=(now-lastTick).coerceAtLeast(0);lastTick=now;if(_state.value.gameResult!=GameResult.PLAYING)continue;if(repo.isWhiteToMove)whiteMs=(whiteMs-elapsed).coerceAtLeast(0) else blackMs=(blackMs-elapsed).coerceAtLeast(0);if(whiteMs==0L||blackMs==0L){gameId++;botJob?.cancel();_state.value=_state.value.copy(gameResult=if(whiteMs==0L)GameResult.BLACK_WINS else GameResult.WHITE_WINS,statusText="Время вышло");stopClock()};_state.value=_state.value.copy(whiteSeconds=whiteMs/1000,blackSeconds=blackMs/1000)} } }

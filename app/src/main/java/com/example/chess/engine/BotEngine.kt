@@ -2,7 +2,7 @@ package com.example.chess.engine
 
 import com.example.chess.domain.BotDifficulty
 
-interface StockfishEngine {
+interface BotEngine {
     val displayName: String
     val isAvailable: Boolean
     suspend fun initialize()

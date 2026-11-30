@@ -1,4 +1,4 @@
 -keep class com.github.bhlangonijr.** { *; }
--keep class fr.axl.** { *; }
+-keep class fr.axl_lvy.stockfish_multiplatform.** { *; }
 -keepclasseswithmembernames class * { native <methods>; }
 -keepattributes Signature,*Annotation*,InnerClasses,EnclosingMethod
