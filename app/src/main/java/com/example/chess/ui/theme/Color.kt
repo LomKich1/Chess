@@ -1,0 +1,13 @@
+package com.example.chess.ui.theme
+import androidx.compose.ui.graphics.Color
+val ChessLightBackground=Color(0xFFF6F2FA)
+val ChessLightSurface=Color(0xFFFFFBFF)
+val ChessLightPrimary=Color(0xFF6750A4)
+val ChessLightOnSurface=Color(0xFF1D1A22)
+val ChessDarkBackground=Color(0xFF141218)
+val ChessDarkSurface=Color(0xFF211F26)
+val ChessDarkPrimary=Color(0xFFD0BCFF)
+val BoardLightSquare=Color(0xFFE8DCCB)
+val BoardDarkSquare=Color(0xFF8B7868)
+val BoardSelected=Color(0xFFB6D7A8)
+val BoardTarget=Color(0x664A9C65)

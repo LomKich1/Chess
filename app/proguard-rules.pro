@@ -1,0 +1,4 @@
+-keep class com.github.bhlangonijr.** { *; }
+-keep class fr.axl.** { *; }
+-keepclasseswithmembernames class * { native <methods>; }
+-keepattributes Signature,*Annotation*,InnerClasses,EnclosingMethod

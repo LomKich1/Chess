@@ -1,0 +1,62 @@
+name: Android Release
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - uses: android-actions/setup-android@v3
+      - name: Install Android SDK
+        run: |
+          sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Make launcher executable
+        run: chmod +x ./gradlew
+      - name: Restore signing key
+        env:
+          ANDROID_KEY_BASE64: ${{ secrets.ANDROID_KEY_BASE64 }}
+        run: |
+          test -n "$ANDROID_KEY_BASE64"
+          echo "$ANDROID_KEY_BASE64" | base64 --decode > app/release-key.jks
+          test -s app/release-key.jks
+      - name: Build APK and AAB
+        env:
+          ANDROID_KEYSTORE_PATH: ${{ github.workspace }}/app/release-key.jks
+          ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          test -n "$ANDROID_STORE_PASSWORD" && test -n "$ANDROID_KEY_ALIAS" && test -n "$ANDROID_KEY_PASSWORD"
+          ./gradlew --no-daemon clean assembleRelease bundleRelease
+      - name: Verify APK
+        run: |
+          APK=$(find app/build/outputs/apk/release -name '*.apk' -type f | head -n1)
+          test -n "$APK"
+          SIGNER=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n1)
+          test -n "$SIGNER"
+          "$SIGNER" verify --verbose --print-certs "$APK"
+      - name: Remove signing key
+        if: always()
+        run: rm -f app/release-key.jks
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chess-android-release
+          if-no-files-found: error
+          path: |
+            app/build/outputs/apk/release/*.apk
+            app/build/outputs/bundle/release/*.aab
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            app/build/outputs/apk/release/*.apk
+            app/build/outputs/bundle/release/*.aab
